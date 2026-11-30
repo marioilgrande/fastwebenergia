@@ -895,6 +895,10 @@ function isOct26Active(){ return new Date() >= OCT26_START; }
    - Business Flex luce (PUN+0,030) e gas (PSV+0,13) confermati, 12 mesi */
 const NOV16_START = new Date(2026, 10, 16); // 16 novembre 2026 (month 0-based: 10=novembre)
 function isNov16Active(){ return new Date() >= NOV16_START; }
+/* Listino dal 01/12/2026 (Sales News 1 Dicembre 26), offerte dal 1 al 17 dicembre:
+   chiusa la promo Black Friday; Luce FIX Business 0,177 -> 0,199 €/kWh (36 mesi); tutto il resto confermato */
+const DEC01_START = new Date(2026, 11, 1); // 1 dicembre 2026 (month 0-based: 11=dicembre)
+function isDec01Active(){ return new Date() >= DEC01_START; }
 const DOM_FIX_VALIDITA = isNov16Active() ? "5 anni (fino a 17.500 sottoscrizioni)" : "12 mesi";
 // FASTWEB LUCE FIX PER TE — Limited Edition dal 22 al 31/10/2026: domestico, proponibile anche ai NON clienti,
 // energia 0,119 €/kWh (+ dispacciamento), commercializzazione 12 €/mese uguale per tutti, prezzo fisso 24 mesi, solo Switch.
@@ -932,7 +936,7 @@ function getDomCanoneConv(){
 }
 
 // Luce FIX Business: 0,180 €/kWh confermato
-function getBizFixRaw(){ return isNov16Active() ? 0.177 : 0.180; }
+function getBizFixRaw(){ return isDec01Active() ? 0.199 : (isNov16Active() ? 0.177 : 0.180); }
 const BIZ_FLEX_SPREAD = 0.030;
 const BIZ_CANONE_LISTINO = 20;
 // Business FIX/FLEX: sconto 10€ -> 20€ (28/08) -> torna a 10€ (26/09)
@@ -980,6 +984,14 @@ const OFFER_EXPIRY_OCT26 = {
   gasFlat:"15 novembre", gasBizFix:"15 novembre",
   fixPerTe:"31 ottobre"
 };
+// Dal 01/12/2026 tutte le offerte scadono il 17 dicembre
+const OFFER_EXPIRY_DEC01 = {
+  flat:"17 dicembre", fix:"17 dicembre", flex:"17 dicembre",
+  businessFix:"17 dicembre", businessFlex:"17 dicembre",
+  gasDom:"17 dicembre", gasBiz:"17 dicembre",
+  gasFlat:"17 dicembre", gasBizFix:"17 dicembre",
+  fixPerTe:"31 ottobre"
+};
 // Dal 16/11/2026 tutte le offerte scadono il 30 novembre
 const OFFER_EXPIRY_NOV16 = {
   flat:"30 novembre", fix:"30 novembre", flex:"30 novembre",
@@ -989,6 +1001,7 @@ const OFFER_EXPIRY_NOV16 = {
   fixPerTe:"31 ottobre"
 };
 function getExpiry(offerKey){
+  if(isDec01Active())      return OFFER_EXPIRY_DEC01[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isNov16Active())      return OFFER_EXPIRY_NOV16[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isOct26Active())      return OFFER_EXPIRY_OCT26[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isOct08Active())      return OFFER_EXPIRY_OCT08[offerKey] || OFFER_EXPIRY_LEGACY;
