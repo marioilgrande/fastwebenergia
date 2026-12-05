@@ -211,6 +211,9 @@
   .guidaImg{display:block; width:100%; height:auto; border-radius:12px; border:1px solid var(--line)}
   .guidaNote{margin:0 0 12px; color:#2b235a; font-weight:700; line-height:1.4; font-size:14px}
   .guidaWrap{border-radius:12px}
+  /* percentuale del risparmio accanto all'importo */
+  .pctTag{display:inline-block; margin-left:6px; padding:1px 9px; border-radius:999px; background:#1f8a4c; color:#fff; font-weight:900; font-size:.92em; vertical-align:1px; white-space:nowrap}
+  .savings.ko .pctTag{background:#c0392b}
   /* CARICA BOLLETTA PDF */
   .imp{margin:0 0 18px}
   .imp-drop{display:flex; align-items:center; gap:14px; padding:16px 18px; border:2px dashed #c3bbef; border-radius:14px;
@@ -1105,6 +1108,12 @@ let _rebuildDualFlat = null;
 // Per il PDF: separatore delle migliaia anche a 4 cifre (1.622,20 invece di 1622,20)
 function moneyG(n){ return (n||0).toLocaleString("it-IT",{minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:"always"}); }
 function numG(n){ return (n||0).toLocaleString("it-IT",{maximumFractionDigits:2, useGrouping:"always"}); }
+// Percentuale del risparmio sulla spesa attuale presa a confronto (base): 19,7% in meno / 12,3% in più
+function pctNum(delta, base){ return (base>0 && isFinite(delta)) ? Math.abs(delta)/base*100 : null; }
+function pctFmt(p){ return p.toLocaleString("it-IT",{maximumFractionDigits:1}); }
+function pctTxt(delta, base){ const p=pctNum(delta,base); return p==null ? "" : `${pctFmt(p)}% ${delta>=0?"in meno":"in più"}`; }
+function pctHtml(delta, base){ const p=pctNum(delta,base); return p==null ? "" : ` <span class="pctTag">${delta>=0?"−":"+"}${pctFmt(p)}%</span>`; }
+function pctWa(delta, base){ const t=pctTxt(delta,base); return t ? ` (${t})` : ""; }
 function money(n){
   return (n||0).toLocaleString("it-IT",{minimumFractionDigits:2, maximumFractionDigits:2});
 }
@@ -1191,8 +1200,8 @@ function buildFlatOfferTextForTier(tierIdx){
   if(data.hasSpesaAnnua){
     const d = data.spesaAnnuaInput - opt.totalAnnual;
     annualDeltaRow = d>=0
-      ? `Totale risparmio annuo: € ${money(d)}\n`
-      : `Spesa annua superiore: € ${money(Math.abs(d))}\n`;
+      ? `Totale risparmio annuo: € ${money(d)}${pctWa(d,data.spesaAnnuaInput)}\n`
+      : `Spesa annua superiore: € ${money(Math.abs(d))}${pctWa(d,data.spesaAnnuaInput)}\n`;
   }
 
   return `---- PREVENTIVO OFFERTA FASTWEB ENERGIA ----
@@ -1212,7 +1221,7 @@ Potenza contatore: ${data.potenzaValueText}
 ANALISI BOLLETTA
 Totale Bolletta inserito: € ${money(data.totaleBolletta)}
 Spesa base (canone × ${data.numMesi}): € ${money(periodBase)}
-${periodDelta>=0 ? "Risparmio su bolletta di € "+money(periodDelta) : "L’offerta in questo caso è superiore di € "+money(Math.abs(periodDelta))}
+${(periodDelta>=0 ? "Risparmio su bolletta di € "+money(periodDelta) : "L’offerta in questo caso è superiore di € "+money(Math.abs(periodDelta)))+pctWa(periodDelta,data.totaleBolletta)}
 
 ANALISI ANNUALE
 Consumo annuale inserito: ${data.consumoAnnuo.toLocaleString("it-IT")} kWh
@@ -1308,7 +1317,7 @@ function renderQuotePdf(m){
       if(n===1){
         // un riquadro: etichetta e dettaglio a sinistra, cifra grande a destra
         font("bold",9.5, ok?OK:KO); doc.text(label.toUpperCase(), x+6, y+7);
-        if(t.sub){ font("normal",7.8,TEXT); doc.text(doc.splitTextToSize(t.sub, tw-75)[0], x+6, y+13); }
+        if(t.sub){ font("normal",7.8,TEXT); doc.splitTextToSize(t.sub, tw-75).slice(0,2).forEach((ln,k)=>doc.text(ln, x+6, y+12.4+k*3.6)); }
         font("bold",22,DARK); textR((ok?"":"+ ")+E(t.value), x+tw-6, y+13);
       } else {
         // due riquadri affiancati: etichetta, poi cifra su riga propria, poi dettaglio
@@ -1318,7 +1327,8 @@ function renderQuotePdf(m){
           const pw = (tw-10)/2;
           t.pairs.forEach((p,j)=>{
             const px = x+6 + j*pw, pok = p.v >= 0;
-            font("normal",7.4,TEXT); doc.text(pok ? p.lbl : p.lbl+" (in più)", px, y+10.6);
+            const pp = p.pct!=null ? ` (${pok?"-":"+"}${pctFmt(p.pct)}%)` : "";
+            font("normal",7.4,TEXT); doc.text((pok ? p.lbl : p.lbl+" in più")+pp, px, y+10.6);
             font("bold",14, pok?DARK:KO); doc.text((pok?"":"+ ")+E(p.v), px, y+16.6);
           });
         } else {
@@ -2493,8 +2503,8 @@ function buildFlatCardHTML(data, tierIdxToShow){
       <div class="kv"><div>Totale Bolletta inserito</div><div>€ ${money(data.totaleBolletta)}</div></div>
       <div class="kv"><div>Spesa base (canone × ${data.numMesi} mesi)</div><div>€ ${money(periodBase)}</div></div>
       ${periodDelta >= 0
-        ? `<div class='savings ok'>Risparmio su bolletta di € ${money(periodDelta)}</div>`
-        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(periodDelta))}</div>`}
+        ? `<div class='savings ok'>Risparmio su bolletta di € ${money(periodDelta)}${pctHtml(periodDelta,data.totaleBolletta)}</div>`
+        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(periodDelta))}${pctHtml(periodDelta,data.totaleBolletta)}</div>`}
 
       <div class="divider"></div>
       <div class="sectionTitle">Analisi annuale</div>
@@ -2507,8 +2517,8 @@ function buildFlatCardHTML(data, tierIdxToShow){
       ${data.hasSpesaAnnua ? `
         <div class="kv"><div>Spesa annua inserita</div><div>€ ${money(data.spesaAnnuaInput)}</div></div>
         ${annualDeltaVsInput>=0
-          ? `<div class="savings ok">Totale risparmio annuo: € ${money(annualDeltaVsInput)}</div>`
-          : `<div class="savings ko">Spesa annua superiore: € ${money(Math.abs(annualDeltaVsInput))}</div>`}
+          ? `<div class="savings ok">Totale risparmio annuo: € ${money(annualDeltaVsInput)}${pctHtml(annualDeltaVsInput,data.spesaAnnuaInput)}</div>`
+          : `<div class="savings ko">Spesa annua superiore: € ${money(Math.abs(annualDeltaVsInput))}${pctHtml(annualDeltaVsInput,data.spesaAnnuaInput)}</div>`}
       ` : ``}
       ${getWelcomeBonusHTML()}
       <div class="offerActions">
@@ -3049,8 +3059,8 @@ function analyzeBolletta(skipWarning){
       <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('fixPerTe')}</strong></div></div>
       <div class="kv"><div>Validità offerta</div><div><strong>prezzo fisso ${FIX_PER_TE_VALIDITA}</strong></div></div>
       <div class="kv"><div>Attivazione</div><div><strong>solo in Switch</strong> · proponibile anche ai non clienti Fastweb</div></div>
-      ${diffFPT>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFPT)}</div>`
-                   : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFPT))}</div>`}
+      ${diffFPT>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFPT)}${pctHtml(diffFPT,spesaEnergia)}</div>`
+                   : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFPT))}${pctHtml(diffFPT,spesaEnergia)}</div>`}
       <div class="offerActions">
         <button class="btn whatsapp" onclick="sendWhatsApp('fixPerTe')">Invia via WhatsApp</button>
         <button class="btn secondary" onclick="printOfferPdf('fixPerTe')">Stampa Preventivo</button>
@@ -3075,8 +3085,8 @@ function analyzeBolletta(skipWarning){
       <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyFIX)}</div></div>
       <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('fix')}</strong></div></div>
       <div class="kv"><div>Validità offerta</div><div><strong>${DOM_FIX_VALIDITA}</strong></div></div>
-      ${diffFIX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFIX)}</div>`
-                   : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFIX))}</div>`}
+      ${diffFIX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFIX)}${pctHtml(diffFIX,spesaEnergia)}</div>`
+                   : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFIX))}${pctHtml(diffFIX,spesaEnergia)}</div>`}
       ${getWelcomeBonusHTML()}
       <div class="offerActions">
         <button class="btn whatsapp" onclick="sendWhatsApp('fix')">Invia via WhatsApp</button>
@@ -3100,8 +3110,8 @@ function analyzeBolletta(skipWarning){
       <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyFLEX)}</div></div>
       <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('flex')}</strong></div></div>
       <div class="kv"><div>Validità offerta</div><div><strong>12 mesi</strong></div></div>
-      ${diffFLEX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFLEX)}</div>`
-                    : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFLEX))}</div>`}
+      ${diffFLEX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffFLEX)}${pctHtml(diffFLEX,spesaEnergia)}</div>`
+                    : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffFLEX))}${pctHtml(diffFLEX,spesaEnergia)}</div>`}
       ${getWelcomeBonusHTML()}
       <div class="offerActions">
         <button class="btn whatsapp" onclick="sendWhatsApp('flex')">Invia via WhatsApp</button>
@@ -3127,8 +3137,8 @@ function analyzeBolletta(skipWarning){
         <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyBizFIX)}</div></div>
         <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('businessFix')}</strong></div></div>
         <div class="kv"><div>Validità offerta</div><div><strong>${getBizFixValidita()}</strong></div></div>
-        ${diffBizFIX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFIX)}</div>`
-                        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFIX))}</div>`}
+        ${diffBizFIX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFIX)}${pctHtml(diffBizFIX,spesaEnergia)}</div>`
+                        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFIX))}${pctHtml(diffBizFIX,spesaEnergia)}</div>`}
         <div class="offerActions">
           <button class="btn whatsapp" onclick="sendWhatsApp('businessFix')">Invia via WhatsApp</button>
           <button class="btn secondary" onclick="printOfferPdf('businessFix')">Stampa Preventivo</button>
@@ -3151,8 +3161,8 @@ function analyzeBolletta(skipWarning){
         <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyBizFLEX)}</div></div>
         <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('businessFlex')}</strong></div></div>
         <div class="kv"><div>Validità offerta</div><div><strong>${getBizFlexValidita()}</strong></div></div>
-        ${diffBizFLEX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFLEX)}</div>`
-                         : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFLEX))}</div>`}
+        ${diffBizFLEX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFLEX)}${pctHtml(diffBizFLEX,spesaEnergia)}</div>`
+                         : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFLEX))}${pctHtml(diffBizFLEX,spesaEnergia)}</div>`}
         <div class="offerActions">
           <button class="btn whatsapp" onclick="sendWhatsApp('businessFlex')">Invia via WhatsApp</button>
           <button class="btn secondary" onclick="printOfferPdf('businessFlex')">Stampa Preventivo</button>
@@ -3239,7 +3249,7 @@ Costo con Fastweb Luce Fix: € ${money(totalFIX)}
 - di cui quota energia: € ${money(energyFIX)}
 Scadenza offerta: ${getExpiry('fix')}
 Validità offerta: ${DOM_FIX_VALIDITA}
-${diffFIX>=0 ? "Risparmio: € "+money(diffFIX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFIX))}
+${(diffFIX>=0 ? "Risparmio: € "+money(diffFIX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFIX)))+pctWa(diffFIX,spesaEnergia)}
 ${getWelcomeBonusText()}
 ${closingNote}`;
 
@@ -3259,7 +3269,7 @@ Costo con Fastweb Luce FIX PER TE: € ${money(totalFPT)}
 - di cui quota energia (${rateTxt(FIX_PER_TE_RAW)} €/kWh + dispacciamento): € ${money(energyFPT)}
 Prezzo fisso per ${FIX_PER_TE_VALIDITA} · attivabile solo in Switch
 Scadenza offerta: ${getExpiry('fixPerTe')}
-${diffFPT>=0 ? "Risparmio: € "+money(diffFPT) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFPT))}
+${(diffFPT>=0 ? "Risparmio: € "+money(diffFPT) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFPT)))+pctWa(diffFPT,spesaEnergia)}
 ${closingNote}`;
 
   wFLEX =
@@ -3278,7 +3288,7 @@ Costo con Fastweb Luce Flex: € ${money(totalFLEX)}
 - di cui quota energia: € ${money(energyFLEX)}
 Scadenza offerta: ${getExpiry('flex')}
 Validità offerta: 12 mesi
-${diffFLEX>=0 ? "Risparmio: € "+money(diffFLEX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFLEX))}
+${(diffFLEX>=0 ? "Risparmio: € "+money(diffFLEX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffFLEX)))+pctWa(diffFLEX,spesaEnergia)}
 ${getWelcomeBonusText()}
 ${closingNote}`;
 
@@ -3297,7 +3307,7 @@ Costo con Fastweb Luce Business Fix: € ${money(totalBizFIX)}
 - di cui quota energia: € ${money(energyBizFIX)}
 Scadenza offerta: ${getExpiry('businessFix')}
 Validità offerta: ${getBizFixValidita()}
-${diffBizFIX>=0 ? "Risparmio: € "+money(diffBizFIX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffBizFIX))}
+${(diffBizFIX>=0 ? "Risparmio: € "+money(diffBizFIX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffBizFIX)))+pctWa(diffBizFIX,spesaEnergia)}
 
 ${closingNote}`;
 
@@ -3316,7 +3326,7 @@ Costo con Fastweb Luce Business Flex: € ${money(totalBizFLEX)}
 - di cui quota energia: € ${money(energyBizFLEX)}
 Scadenza offerta: ${getExpiry('businessFlex')}
 Validità offerta: ${getBizFlexValidita()}
-${diffBizFLEX>=0 ? "Risparmio: € "+money(diffBizFLEX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffBizFLEX))}
+${(diffBizFLEX>=0 ? "Risparmio: € "+money(diffBizFLEX) : "L’offerta in questo caso è superiore di € "+money(Math.abs(diffBizFLEX)))+pctWa(diffBizFLEX,spesaEnergia)}
 
 ${closingNote}`;
 
@@ -3346,7 +3356,7 @@ Costo con ${gName}: € ${money(comp.totalGas)}
 - di cui quota energia: € ${money(comp.energyGas)}
 Scadenza offerta: ${getExpiry(comp.expiryKey)}
 Validità offerta: ${comp.validita}
-${comp.diffGas>=0 ? "Risparmio gas: € "+money(comp.diffGas) : "L’offerta gas in questo caso è superiore di € "+money(Math.abs(comp.diffGas))}`;
+${(comp.diffGas>=0 ? "Risparmio gas: € "+money(comp.diffGas) : "L’offerta gas in questo caso è superiore di € "+money(Math.abs(comp.diffGas)))+pctWa(comp.diffGas,comp.spesaGas)}`;
     };
     const gasBlockFlat = ()=>{
       const d = currentGasFlatAnalysis;
@@ -3363,7 +3373,7 @@ Costo annuo Fastweb Gas Flat ${tier}: € ${money(opt.totalAnnual)}`
       if(d.hasSpesaAnnua){
         const aDelta = d.spesaAnnua - opt.totalAnnual;
         annuo += `\nSpesa annua gas dichiarata: € ${money(d.spesaAnnua)}
-${aDelta>=0 ? "RISPARMIO ANNUALE GAS: € "+money(aDelta) : "Maggior costo annuale gas: € "+money(Math.abs(aDelta))}`;
+${(aDelta>=0 ? "RISPARMIO ANNUALE GAS: € "+money(aDelta) : "Maggior costo annuale gas: € "+money(Math.abs(aDelta)))+pctWa(aDelta,d.spesaAnnua)}`;
       } else {
         annuo += `\n(nessuna spesa annua gas dichiarata: risparmio annuale non calcolabile)`;
       }
@@ -3380,7 +3390,7 @@ Analisi GAS FLAT - periodo
 Spesa bolletta gas attuale (periodo): € ${money(d.totBolletta)}
 Costo con Fastweb Gas Flat ${tier} (${d.numMesiGas} mesi, canone fisso): € ${money(pc.fixed)}
 Costo con canone stagionale (${d.numMesiGas} mesi): € ${money(pc.seasonal)}
-${pDelta>=0 ? "Risparmio gas periodo: € "+money(pDelta) : "L’offerta gas in questo caso è superiore nel periodo di € "+money(Math.abs(pDelta))}
+${(pDelta>=0 ? "Risparmio gas periodo: € "+money(pDelta) : "L’offerta gas in questo caso è superiore nel periodo di € "+money(Math.abs(pDelta)))+pctWa(pDelta,d.totBolletta)}
 
 Analisi GAS FLAT - annuale
 ${annuo}
@@ -3429,9 +3439,9 @@ Costo con ${luceFixName}: € ${money(isBiz?totalBizFIX:totalFIX)}
 - di cui quota energia: € ${money(isBiz?energyBizFIX:energyFIX)}
 Scadenza offerta: ${getExpiry(isBiz?'businessFix':'fix')}
 Validità offerta: ${validitaLuceFix}
-${(isBiz?diffBizFIX:diffFIX)>=0
+${((isBiz?diffBizFIX:diffFIX)>=0
   ? "Risparmio luce: € "+money(isBiz?diffBizFIX:diffFIX)
-  : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(isBiz?diffBizFIX:diffFIX))}`;
+  : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(isBiz?diffBizFIX:diffFIX)))+pctWa((isBiz?diffBizFIX:diffFIX),spesaEnergia)}`;
     const luceFlexBlock =
 `OFFERTA ${luceFlexName.toUpperCase()}
 Quota consumi materia energia: € ${money(qc)}
@@ -3443,9 +3453,9 @@ Costo con ${luceFlexName}: € ${money(isBiz?totalBizFLEX:totalFLEX)}
 - di cui quota energia: € ${money(isBiz?energyBizFLEX:energyFLEX)}
 Scadenza offerta: ${getExpiry(isBiz?'businessFlex':'flex')}
 Validità offerta: ${validitaLuceFlex}
-${(isBiz?diffBizFLEX:diffFLEX)>=0
+${((isBiz?diffBizFLEX:diffFLEX)>=0
   ? "Risparmio luce: € "+money(isBiz?diffBizFLEX:diffFLEX)
-  : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(isBiz?diffBizFLEX:diffFLEX))}`;
+  : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(isBiz?diffBizFLEX:diffFLEX)))+pctWa((isBiz?diffBizFLEX:diffFLEX),spesaEnergia)}`;
     const luceFixPerTeBlock =
 `OFFERTA FASTWEB LUCE FIX PER TE — LIMITED EDITION
 Quota consumi materia energia: € ${money(qc)}
@@ -3457,7 +3467,7 @@ Costo con Fastweb Luce FIX PER TE: € ${money(totalFPT)}
 - di cui quota energia (${rateTxt(FIX_PER_TE_RAW)} €/kWh + dispacciamento): € ${money(energyFPT)}
 Prezzo fisso per ${FIX_PER_TE_VALIDITA} · attivabile solo in Switch
 Scadenza offerta: ${getExpiry('fixPerTe')}
-${diffFPT>=0 ? "Risparmio luce: € "+money(diffFPT) : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(diffFPT))}`;
+${(diffFPT>=0 ? "Risparmio luce: € "+money(diffFPT) : "L’offerta luce in questo caso è superiore di € "+money(Math.abs(diffFPT)))+pctWa(diffFPT,spesaEnergia)}`;
     const luceFlatBlock = ()=>{
       if(isBiz || !currentFlatAnalysis) return "";
       const flatOpt = currentFlatAnalysis.options.find(o=>o.tierIdx===currentFlatAnalysis.currentTierIdx);
@@ -3471,7 +3481,7 @@ ${diffFPT>=0 ? "Risparmio luce: € "+money(diffFPT) : "L’offerta luce in ques
         luceAnnuoLine =
 `Spesa annua luce dichiarata: € ${money(currentFlatAnalysis.spesaAnnuaInput)}
 Costo annuo Fastweb Luce Flat ${tierName}: € ${money(flatOpt.totalAnnual)}
-${luceAnnuoDiff>=0 ? "RISPARMIO ANNUALE LUCE: € "+money(luceAnnuoDiff) : "Maggior costo annuale luce: € "+money(Math.abs(luceAnnuoDiff))}`;
+${(luceAnnuoDiff>=0 ? "RISPARMIO ANNUALE LUCE: € "+money(luceAnnuoDiff) : "Maggior costo annuale luce: € "+money(Math.abs(luceAnnuoDiff)))+pctWa(luceAnnuoDiff,currentFlatAnalysis.spesaAnnuaInput)}`;
       } else {
         luceAnnuoLine = `Costo annuo Fastweb Luce Flat ${tierName}: € ${money(flatOpt.totalAnnual)} (nessuna spesa annua dichiarata: risparmio annuale non calcolabile)`;
       }
@@ -3484,7 +3494,7 @@ Validità offerta: ${getActiveFlatValidita()}
 Analisi LUCE - periodo
 Spesa bolletta attuale (periodo): € ${money(totaleBolletta)}
 Costo con Fastweb Luce Flat ${tierName} (${numMesi} mesi): € ${money(flatPeriodCost)}
-${flatPeriodDiff>=0 ? "Risparmio luce periodo: € "+money(flatPeriodDiff) : "L’offerta luce in questo caso è superiore nel periodo di € "+money(Math.abs(flatPeriodDiff))}
+${(flatPeriodDiff>=0 ? "Risparmio luce periodo: € "+money(flatPeriodDiff) : "L’offerta luce in questo caso è superiore nel periodo di € "+money(Math.abs(flatPeriodDiff)))+pctWa(flatPeriodDiff,totaleBolletta)}
 
 Analisi LUCE - annuale
 ${luceAnnuoLine}`;
@@ -3508,7 +3518,7 @@ ${luceAnnuoLine}`;
         riepilogo = `==== RIEPILOGO DUAL ====
 Spesa attuale (luce + gas): € ${money(totSpesa)}
 Costo con Fastweb (${luceName.toLowerCase()} + ${gc.offerName.toLowerCase()}): € ${money(totOff)}
-${totDiff>=0 ? "RISPARMIO TOTALE: € "+money(totDiff) : "Offerta superiore di € "+money(Math.abs(totDiff))}`;
+${(totDiff>=0 ? "RISPARMIO TOTALE: € "+money(totDiff) : "Offerta superiore di € "+money(Math.abs(totDiff)))+pctWa(totDiff,totSpesa)}`;
       } else if(periodiDiversi){
         riepilogo = "==== RIEPILOGO DUAL ====\nNB: luce e gas si riferiscono a periodi diversi — i risparmi restano indipendenti e non vengono sommati.";
       } else {
@@ -3547,7 +3557,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
     const luceFixPerTe = ()=>{
       const name = "Fastweb Luce FIX PER TE";
       return {
-        name, tipo:"luce", saving:diffFPT, annual:null,
+        name, tipo:"luce", saving:diffFPT, annual:null, base:spesaEnergia,
         cond:{ name, tipo:"luce", rows:[
           ["Prezzo energia", `€ ${rateTxt(FIX_PER_TE_RAW)}/kWh (prezzo fisso)`],
           ["Dispacciamento", "€ 0,011/kWh"],
@@ -3584,7 +3594,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       const expKey = isBiz ? (fix?"businessFix":"businessFlex") : lk;
       const durata = isBiz ? (fix?getBizFixValidita():getBizFlexValidita()) : (fix ? DOM_FIX_VALIDITA : "12 mesi");
       return {
-        name, tipo:"luce", saving:diff, annual:null,
+        name, tipo:"luce", saving:diff, annual:null, base:spesaEnergia,
         cond:{ name, tipo:"luce", rows:[
           ["Prezzo energia", prezzo],
           ["Dispacciamento", "€ 0,011/kWh"],
@@ -3623,7 +3633,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       annRows.push({k:`Costo annuo con Fastweb Luce FLAT ${tier}`, v:E(o.totalAnnual), bold:true});
       if(d.hasSpesaAnnua) annRows.push({k:"Spesa annua attuale dichiarata", v:E(d.spesaAnnuaInput), bold:true});
       return {
-        name:`Fastweb Luce FLAT ${tier}`, tipo:"luce", saving:pDiff, annual:aDiff, tier,
+        name:`Fastweb Luce FLAT ${tier}`, tipo:"luce", saving:pDiff, annual:aDiff, tier, base:totaleBolletta, baseAnnual:d.spesaAnnuaInput,
         cond:{ name:`Fastweb Luce FLAT ${tier}`, tipo:"luce", rows:[
           ...canoneRows("Canone mensile", o.monthly, listino, conv, d.isClient),
           ["Consumi inclusi", soglia],
@@ -3657,7 +3667,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       ];
       if(k==="bizFix") rows.push(["Attivazione", "solo con cambio fornitore (Switch)"]);
       return {
-        name:c.offerName, tipo:"gas", saving:c.diffGas, annual:null,
+        name:c.offerName, tipo:"gas", saving:c.diffGas, annual:null, base:c.spesaGas,
         cond:{ name:c.offerName, tipo:"gas", rows },
         dets:[{ title:`Gas · ${periodoGasTxt}`, rows:[
           {k:"Spesa attuale per la materia gas", v:E(c.spesaGas), bold:true},
@@ -3688,7 +3698,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       annRows.push({k:`Costo annuo con Fastweb Gas FLAT ${tier}`, v:E(o.totalAnnual), bold:true});
       if(d.hasSpesaAnnua) annRows.push({k:"Spesa annua gas attuale dichiarata", v:E(d.spesaAnnua), bold:true});
       return {
-        name:`Fastweb Gas FLAT ${tier}`, tipo:"gas", saving:pDiff, annual:aDiff, tier,
+        name:`Fastweb Gas FLAT ${tier}`, tipo:"gas", saving:pDiff, annual:aDiff, tier, base:d.totBolletta, baseAnnual:d.spesaAnnua,
         cond:{ name:`Fastweb Gas FLAT ${tier}`, tipo:"gas", rows:[
           ...canoneRows("Canone mensile fisso", o.monthly, listino, listino-GAS_FLAT_CONV_DISCOUNT, d.isClient),
           ["Oppure stagionale", `${E(gasFlatMonthly(o.tierIdx,d.isClient,"summer"))} apr-set · ${E(gasFlatMonthly(o.tierIdx,d.isClient,"winter"))} ott-mar`],
@@ -3711,8 +3721,8 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
     };
 
     const tileFor = (b, lbl)=>{
-      const tiles = [{ label: lbl+" nel periodo", value:b.saving }];
-      if(b.annual!=null) tiles.push({ label: lbl+" annuo stimato", value:b.annual });
+      const tiles = [{ label: lbl+" nel periodo", value:b.saving, sub:pctTxt(b.saving,b.base) }];
+      if(b.annual!=null) tiles.push({ label: lbl+" annuo stimato", value:b.annual, sub:pctTxt(b.annual,b.baseAnnual) });
       return tiles;
     };
     const clienteRows = (periodi)=> [["Cliente", nome || "—"], ...periodi];
@@ -3727,7 +3737,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       return { filename: (isBiz?"FASTWEB_LUCE_BUSINESS_":"FASTWEB_LUCE_") + lk.toUpperCase(),
         title: L.name.toUpperCase(), subtitle: sub,
         cliente: clienteRows([["Periodo analizzato", periodoTxt]]),
-        tiles: [{ label:"Risparmio luce nel periodo", value:L.saving, sub:`${numMesi} ${numMesi===1?"mese":"mesi"} analizzati` }],
+        tiles: [{ label:"Risparmio luce nel periodo", value:L.saving, sub:`${numMesi} ${numMesi===1?"mese":"mesi"} analizzati` + (pctTxt(L.saving,L.base) ? ` · ${pctTxt(L.saving,L.base)} rispetto alla spesa attuale` : ``) }],
         conds:[L.cond], dets:L.dets, note:notaConsumo,
         bonus: !isBiz && isWelcomeBonusActive() };
     }
@@ -3737,7 +3747,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       return { filename:"FASTWEB_LUCE_FIX_PER_TE", title:L.name.toUpperCase(),
         subtitle:"Limited Edition · prezzo fisso 24 mesi · uso domestico",
         cliente: clienteRows([["Periodo analizzato", periodoTxt]]),
-        tiles: [{ label:"Risparmio luce nel periodo", value:L.saving, sub:`${numMesi} ${numMesi===1?"mese":"mesi"} analizzati` }],
+        tiles: [{ label:"Risparmio luce nel periodo", value:L.saving, sub:`${numMesi} ${numMesi===1?"mese":"mesi"} analizzati` + (pctTxt(L.saving,L.base) ? ` · ${pctTxt(L.saving,L.base)} rispetto alla spesa attuale` : ``) }],
         conds:[L.cond], dets:L.dets, note:notaConsumo + " Offerta Limited Edition, proponibile anche ai non clienti Fastweb." };
     }
     // ---- luce FLAT singola ----
@@ -3759,11 +3769,11 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
       let tiles, footnote = "";
       if(cumulabile){
         tiles = [{ label:"Risparmio totale luce + gas nel periodo", value:L.saving+G.saving,
-                   sub:`luce ${E(L.saving)}  +  gas ${E(G.saving)}  ·  ${numMesi} mesi analizzati` }];
+                   sub:`luce ${E(L.saving)}  +  gas ${E(G.saving)}  ·  ${numMesi} mesi analizzati` + (pctTxt(L.saving+G.saving,L.base+G.base) ? `  ·  ${pctTxt(L.saving+G.saving,L.base+G.base)}` : ``) }];
       } else {
         const tileOf = (b, lbl)=> b.annual!=null
-          ? { label:lbl, value:b.annual, pairs:[{lbl:"nel periodo", v:b.saving}, {lbl:"annuo stimato", v:b.annual}] }
-          : { label:lbl, value:b.saving, pairs:[{lbl:"nel periodo", v:b.saving}] };
+          ? { label:lbl, value:b.annual, pairs:[{lbl:"nel periodo", v:b.saving, pct:pctNum(b.saving,b.base)}, {lbl:"annuo stimato", v:b.annual, pct:pctNum(b.annual,b.baseAnnual)}] }
+          : { label:lbl, value:b.saving, pairs:[{lbl:"nel periodo", v:b.saving, pct:pctNum(b.saving,b.base)}] };
         tiles = [tileOf(L, "Risparmio luce"), tileOf(G, "Risparmio gas")];
         footnote = periodiDiversi
           ? "Luce e gas si riferiscono a periodi diversi: i due risparmi sono calcolati separatamente e non vanno sommati."
@@ -4063,8 +4073,8 @@ function renderGasCard(g, ctx){
         ? `<div class="hint" style="margin-top:6px">Modalità <strong>UPSELL</strong>: cliente già Fastweb Luce. Only Gas non gestibile.</div>`
         : `<div class="hint" style="margin-top:6px">Modalità <strong>DUAL</strong>: gas attivato in contestuale alla luce.</div>`}
       ${g.diffGas>=0
-        ? `<div class='savings ok'>L’offerta gas prevede un risparmio di € ${money(g.diffGas)}</div>`
-        : `<div class='savings ko'>L’offerta gas in questo caso è superiore di € ${money(Math.abs(g.diffGas))}</div>`}
+        ? `<div class='savings ok'>L’offerta gas prevede un risparmio di € ${money(g.diffGas)}${pctHtml(g.diffGas,g.spesaGas)}</div>`
+        : `<div class='savings ko'>L’offerta gas in questo caso è superiore di € ${money(Math.abs(g.diffGas))}${pctHtml(g.diffGas,g.spesaGas)}</div>`}
     </div>
   `;
   return card.firstElementChild;
@@ -4128,8 +4138,8 @@ function buildGasFlatCardHTML(data, t){
       <div class="kv"><div>Spesa canone fisso (${money(opt.monthly)} € × ${data.numMesiGas} mesi)</div><div>€ ${money(pc.fixed)}</div></div>
       <div class="kv"><div>Con canone stagionale (${pc.nWinter} mesi inverno, ${pc.nSummer} estate)</div><div>€ ${money(pc.seasonal)}</div></div>
       ${periodDelta >= 0
-        ? `<div class='savings ok'>Risparmio su bolletta gas di € ${money(periodDelta)}</div>`
-        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(periodDelta))}</div>`}
+        ? `<div class='savings ok'>Risparmio su bolletta gas di € ${money(periodDelta)}${pctHtml(periodDelta,data.totBolletta)}</div>`
+        : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(periodDelta))}${pctHtml(periodDelta,data.totBolletta)}</div>`}
 
       <div class="divider"></div>
       <div class="sectionTitle">Analisi annuale</div>
@@ -4142,8 +4152,8 @@ function buildGasFlatCardHTML(data, t){
       ${data.hasSpesaAnnua ? `
         <div class="kv"><div>Spesa annua gas inserita</div><div>€ ${money(data.spesaAnnua)}</div></div>
         ${annualDelta>=0
-          ? `<div class="savings ok">Totale risparmio annuo gas: € ${money(annualDelta)}</div>`
-          : `<div class="savings ko">Spesa annua gas superiore: € ${money(Math.abs(annualDelta))}</div>`}` : ``}
+          ? `<div class="savings ok">Totale risparmio annuo gas: € ${money(annualDelta)}${pctHtml(annualDelta,data.spesaAnnua)}</div>`
+          : `<div class="savings ko">Spesa annua gas superiore: € ${money(Math.abs(annualDelta))}${pctHtml(annualDelta,data.spesaAnnua)}</div>`}` : ``}
 
       <div class="gasFlatInfo">Vendibile solo in <strong>Switch</strong> • solo con <strong>Fastweb Luce</strong> • uso domestico C2-C3 • 1 cambio soglia e 1 cambio modalità inclusi.<br>
       Il confronto FLAT è sul <strong>totale bolletta gas</strong> (materia, trasporto, oneri e IVA inclusi).</div>
