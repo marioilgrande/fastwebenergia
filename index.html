@@ -105,6 +105,10 @@
   .fb-nota-biz{display:none; font-size:12.5px; color:var(--muted); font-weight:700; margin-top:10px}
   .fb-schede.biz .fb-flat{display:none}
   .fb-schede.biz .fb-nota-biz{display:block}
+  .fb-limiti{margin-top:8px; padding:10px 12px; border-radius:10px; background:#fff; border:1.5px solid var(--bd); color:var(--violet); font-size:13px; font-weight:600; line-height:1.45}
+  .fb-limiti b{display:block; margin-bottom:2px; font-size:13.5px}
+  .riepOffer.tecniche{border-left:6px solid var(--brand)}
+  .riepOffer.tecniche ul{margin:6px 0 0; padding-left:18px} .riepOffer.tecniche li{margin:4px 0; font-size:14px; line-height:1.4}
   .fb-mancano{display:none; margin-top:12px; padding:10px 12px; border-radius:10px; background:#fff7e0; border:1.5px solid #e0a82e; color:#5b4310; font-size:13.5px; font-weight:700; line-height:1.45}
   .fb-mancano .info{color:#1f5f99}
   .fb-analizza{width:100%; font-size:17px}
@@ -563,7 +567,7 @@
                   </div>
                   <div class="fb-campo"><label for="spesaAnnua">Spesa annua luce <span class="fb-cons">consigliata</span> <span class="fb-h">(per il risparmio sull'anno)</span></label><div class="fb-ci"><input id="spesaAnnua" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Es. 1200,00" /><span class="fb-u">€</span></div></div>
                 </div>
-                <div class="fb-nota-biz">Le offerte FLAT sono solo per uso domestico: per la Partita IVA bastano i dati dello scontrino.</div>
+                <div class="fb-nota-biz">Le offerte FLAT sono solo per uso domestico: per la Partita IVA bastano i dati dello scontrino.<div id="fbLimitiBiz"></div></div>
               </div>
             </section>
             <!-- GAS -->
@@ -902,6 +906,23 @@ function isNov16Active(){ return new Date() >= NOV16_START; }
    chiusa la promo Black Friday; Luce FIX Business 0,177 -> 0,199 €/kWh (36 mesi); tutto il resto confermato */
 const DEC01_START = new Date(2026, 11, 1); // 1 dicembre 2026 (month 0-based: 11=dicembre)
 function isDec01Active(){ return new Date() >= DEC01_START; }
+/* Listino dal 18/12/2026 (Sales News e Infoblocchi 18 Dicembre 26): prezzi e sconti tutti confermati.
+   - Scadenze: 14/01/2027; le offerte bloccate 5 anni (Luce FIX, Luce FLAT, Gas FLAT) accettano richieste fino all'11/01/2027
+   - Luce FLAT, Bonus Consumo Smart: sotto il 70% della soglia +0,02 €/kWh su ogni kWh non consumato (come già per la Gas FLAT)
+   - Luce Business in Bassa Tensione: in Switch fino a 100 kW e 200.000 kWh/anno; altre prestazioni 30 kW e 100.000 kWh/anno */
+const DEC18_START = new Date(2026, 11, 18); // 18 dicembre 2026 (month 0-based: 11=dicembre)
+function isDec18Active(){ return new Date() >= DEC18_START; }
+const FLAT_LOW_USE_RATIO = 0.70;
+const FLAT_LOW_USE_BONUS = isDec18Active() ? 0.02 : 0;
+const BIZ_LUCE_MAX     = isDec18Active() ? { kw:100, kwh:200000 } : { kw:30, kwh:100000 }; // solo Switch
+const BIZ_LUCE_MAX_STD = { kw:30, kwh:100000 };                                            // voltura, subentro
+const bizLimTxt = m => `fino a ${m.kw} kW e ${m.kwh.toLocaleString("it-IT")} kWh/anno`;
+// limiti da mostrare in risultati, riepilogo e PDF
+function bizLuceLimiti(fix){
+  return fix ? `Bassa Tensione, ${bizLimTxt(BIZ_LUCE_MAX)}`
+             : `Bassa Tensione, in Switch ${bizLimTxt(BIZ_LUCE_MAX)}; con voltura o subentro ${bizLimTxt(BIZ_LUCE_MAX_STD)}`;
+}
+const BIZ_GAS_LIMITI = "Bassa Pressione, fino a 200.000 Smc/anno, contatore fino a G6";
 const DOM_FIX_VALIDITA = isNov16Active() ? "5 anni (fino a 17.500 sottoscrizioni)" : "12 mesi";
 // FASTWEB LUCE FIX PER TE — Limited Edition dal 22 al 31/10/2026: domestico, proponibile anche ai NON clienti,
 // energia 0,119 €/kWh (+ dispacciamento), commercializzazione 12 €/mese uguale per tutti, prezzo fisso 24 mesi, solo Switch.
@@ -987,6 +1008,14 @@ const OFFER_EXPIRY_OCT26 = {
   gasFlat:"15 novembre", gasBizFix:"15 novembre",
   fixPerTe:"31 ottobre"
 };
+// Dal 18/12/2026: 14 gennaio 2027, ma le offerte bloccate 5 anni si richiedono entro l'11 gennaio 2027
+const OFFER_EXPIRY_DEC18 = {
+  flat:"11 gennaio 2027", fix:"11 gennaio 2027", flex:"14 gennaio 2027",
+  businessFix:"14 gennaio 2027", businessFlex:"14 gennaio 2027",
+  gasDom:"14 gennaio 2027", gasBiz:"14 gennaio 2027",
+  gasFlat:"11 gennaio 2027", gasBizFix:"14 gennaio 2027",
+  fixPerTe:"31 ottobre"
+};
 // Dal 01/12/2026 tutte le offerte scadono il 17 dicembre
 const OFFER_EXPIRY_DEC01 = {
   flat:"17 dicembre", fix:"17 dicembre", flex:"17 dicembre",
@@ -1004,6 +1033,7 @@ const OFFER_EXPIRY_NOV16 = {
   fixPerTe:"31 ottobre"
 };
 function getExpiry(offerKey){
+  if(isDec18Active())      return OFFER_EXPIRY_DEC18[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isDec01Active())      return OFFER_EXPIRY_DEC01[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isNov16Active())      return OFFER_EXPIRY_NOV16[offerKey] || OFFER_EXPIRY_LEGACY;
   if(isOct26Active())      return OFFER_EXPIRY_OCT26[offerKey] || OFFER_EXPIRY_LEGACY;
@@ -1137,7 +1167,9 @@ function computeAnnualForTier(consumo, potenza, tierIdx, isClient){
   const baseAnnual=monthly*12;
   const threshold=THRESHOLDS[tierIdx];
   const extraRate=TIER_EXTRA[tierIdx];
-  const refundRate=TIER_REFUND[tierIdx];
+  // Bonus Consumo Smart: sotto il 70% della soglia la restituzione sale di 0,02 €/kWh
+  const lowUse=FLAT_LOW_USE_BONUS>0 && consumo<threshold*FLAT_LOW_USE_RATIO;
+  const refundRate=TIER_REFUND[tierIdx]+(lowUse?FLAT_LOW_USE_BONUS:0);
 
   const extraKwh=Math.max(0,consumo-threshold);
   const extraAnnual=extraKwh*extraRate;
@@ -1146,14 +1178,19 @@ function computeAnnualForTier(consumo, potenza, tierIdx, isClient){
   const potentialRefund=marginKwh*refundRate;
 
   const totalAnnual=baseAnnual + extraAnnual - potentialRefund;
+  // per scegliere la fascia consigliata il bonus non conta: altrimenti vincerebbero canoni molto più alti
+  // del necessario, recuperati solo col conguaglio a fine anno
+  const rankAnnual=baseAnnual + extraAnnual - marginKwh*TIER_REFUND[tierIdx];
 
   return {
     tierIdx,
+    rankAnnual,
     monthly,
     baseAnnual,
     threshold,
     extraRate,
     refundRate,
+    lowUse,
     extraKwh,
     extraAnnual,
     marginKwh,
@@ -1176,7 +1213,7 @@ function buildFlatOfferTextForTier(tierIdx){
   const extraRateTxt = rateTxt(opt.extraRate);
   const refundRateTxt = rateTxt(opt.refundRate);
   const extraRow = opt.extraKwh>0 ? `Extra oltre soglia: ${opt.extraKwh.toLocaleString("it-IT")} kWh → € ${money(opt.extraAnnual)}\n` : "";
-  const refundRow = opt.marginKwh>0 ? `Rimborso sotto soglia: ${opt.marginKwh.toLocaleString("it-IT")} kWh → - € ${money(opt.potentialRefund)}\n` : "";
+  const refundRow = opt.marginKwh>0 ? `Rimborso sotto soglia: ${opt.marginKwh.toLocaleString("it-IT")} kWh → - € ${money(opt.potentialRefund)}${opt.lowUse?" (bonus consumi sotto il 70% incluso)":""}\n` : "";
   const periodBase = opt.monthly * data.numMesi;
   const periodDelta = data.totaleBolletta - periodBase;
 
@@ -1188,7 +1225,7 @@ function buildFlatOfferTextForTier(tierIdx){
   if(opt.tierIdx === data.bestTierIdx){
     const nextBest = sortedOthers[0];
     if(nextBest){
-      compareRow = `Risparmio vs alternativa (${TIER_NAMES[nextBest.tierIdx]}): € ${money(nextBest.totalAnnual - opt.totalAnnual)}\n`;
+      if(nextBest.totalAnnual >= opt.totalAnnual) compareRow = `Risparmio vs alternativa (${TIER_NAMES[nextBest.tierIdx]}): € ${money(nextBest.totalAnnual - opt.totalAnnual)}\n`;
     }
   } else {
     const best = data.options.find(o => o.tierIdx === data.bestTierIdx);
@@ -2193,6 +2230,7 @@ function renderFlatCards(){
     <div class="cards" id="cardsWrap"></div>
     <div class="hint" style="text-align:center;margin-top:10px;font-weight:800">
       Tutte le offerte FLAT sono valide per <strong>${getActiveFlatValidita()}</strong> • ${getExpiryText('flat')}
+      ${FLAT_LOW_USE_BONUS>0 ? `<br><span style="font-weight:600">+0,02 €/kWh di restituzione se si consuma meno del 70% della soglia • potenza massima 6 kW • solo Switch</span>` : ``}
     </div>`;
 
   const cardsWrap=container.querySelector("#cardsWrap");
@@ -2383,23 +2421,33 @@ function renderRiepilogo(){
       <div class="riepOffer luce">
       <div class="sectionTitle">💡 Fastweb Luce Business Fix</div>
       <div>Canone: <strong>€${canoneBiz}/mese</strong> (${isClientR?"cliente":"non cliente"}) + Energia: <strong>€${rateTxt(getBizFixRaw())}/kWh</strong> (+ disp. €0,011 → <strong>${rateTxt(getBizFixRaw()+0.011)}</strong> €/kWh)</div>
-      <div class="hint" style="margin-top:6px">${getExpiryText('businessFix')} • Validità offerta: ${getBizFixValidita()}</div>
+      <div class="hint" style="margin-top:6px">${getExpiryText('businessFix')} • Validità offerta: ${getBizFixValidita()} • Vendibile solo con Switch<br>⚙️ ${bizLuceLimiti(true)}</div>
       </div>
       <div class="riepOffer luce">
       <div class="sectionTitle">💡 Fastweb Luce Business Flex</div>
       <div>Canone: <strong>€${canoneBiz}/mese</strong> (${isClientR?"cliente":"non cliente"}) + Energia: <strong>PUN + €0,030/kWh</strong> (+ disp. €0,011 → <strong>PUN + 0,041</strong> €/kWh)</div>
-      <div class="hint" style="margin-top:6px">${getExpiryText('businessFlex')} • Validità offerta: ${getBizFlexValidita()}</div>
+      <div class="hint" style="margin-top:6px">${getExpiryText('businessFlex')} • Validità offerta: ${getBizFlexValidita()}<br>⚙️ ${bizLuceLimiti(false)}</div>
       </div>
       <div class="riepOffer gas">
       <div class="sectionTitle">🔥 Fastweb Gas Flex Business</div>
       <div>Commercializzazione: <strong>€${isClientR?getGasBizCanoneConv():GAS_BIZ_CANONE_LISTINO}/mese</strong> (${isClientR?"cliente":"non cliente"}) + Gas: <strong>PSV + €0,13/Smc</strong></div>
-      <div class="hint" style="margin-top:6px">${getExpiryText('gasBiz')} • Validità offerta: 12 mesi • Attivabile in DUAL con luce contestuale o in upsell su clienti Fastweb Luce</div>
+      <div class="hint" style="margin-top:6px">${getExpiryText('gasBiz')} • Validità offerta: 12 mesi • Attivabile in DUAL con luce contestuale o in upsell su clienti Fastweb Luce<br>⚙️ ${BIZ_GAS_LIMITI}</div>
       </div>
       ${isGasBizFixAvailable() ? `
       <div class="riepOffer gas">
       <div class="sectionTitle">🔥 Fastweb Gas Business Fix <span class="pill" style="font-size:11px;padding:3px 9px;vertical-align:middle;background:#e65100">NOVITÀ</span></div>
       <div>Commercializzazione: <strong>€${isClientR?GAS_BIZ_FIX_CANONE_CONV:GAS_BIZ_FIX_CANONE_LISTINO}/mese</strong> (${isClientR?"cliente, in convergenza con Luce":"non cliente"}) + Gas: <strong>€${eur2(GAS_BIZ_FIX_PRICE)}/Smc</strong> (prezzo fisso)</div>
-      <div class="hint" style="margin-top:6px">${getExpiryText('gasBizFix')} • Condizioni economiche valide ${GAS_BIZ_FIX_VALIDITA} • Vendibile solo con Switch</div>
+      <div class="hint" style="margin-top:6px">${getExpiryText('gasBizFix')} • Condizioni economiche valide ${GAS_BIZ_FIX_VALIDITA} • Vendibile solo con Switch<br>⚙️ ${BIZ_GAS_LIMITI}</div>
+      </div>` : ``}
+      ${isDec18Active() ? `
+      <div class="riepOffer tecniche">
+      <div class="sectionTitle">⚙️ Switch luce Partita IVA: cosa controllare prima</div>
+      <ul>
+        <li><strong>Solo Bassa Tensione:</strong> in Media Tensione la pratica va in KO.</li>
+        <li><strong>Ultima bolletta obbligatoria</strong>, emessa negli ultimi 3 mesi (.pdf, .doc, .docx, .jpg, .jpeg, .png): senza il caricamento il contratto non si completa.</li>
+        <li><strong>Multisito:</strong> le bollette vanno caricate in un unico file ZIP di massimo 10 MB.</li>
+        <li><strong>Pertinenze:</strong> restano massimo 30 kW e 99.999 kWh/anno.</li>
+      </ul>
       </div>` : ``}
     </div>`;
   r.append(business);
@@ -2470,7 +2518,11 @@ function buildFlatCardHTML(data, tierIdxToShow){
 
   let comparisonBlock = "";
   if(isRecommended){
-    if(nextAlternative){
+    // una fascia più alta può costare meno sull'anno solo grazie al bonus: lo si dice, col canone che comporta
+    const colBonus = data.options.filter(o=>o.lowUse && o.totalAnnual < opt.totalAnnual).sort((a,b)=>a.totalAnnual-b.totalAnnual)[0];
+    if(colBonus){
+      comparisonBlock = `<div class="hint" style="margin:8px 0; line-height:1.45">ℹ️ Con la fascia ${TIER_NAMES[colBonus.tierIdx]} e il bonus consumi bassi l'anno costerebbe € ${money(opt.totalAnnual-colBonus.totalAnnual)} in meno, ma il canone sarebbe € ${money(colBonus.monthly)}/mese invece di € ${money(opt.monthly)}: la differenza torna solo col conguaglio di fine anno.</div>`;
+    } else if(nextAlternative){
       comparisonBlock = `<div class="kv"><div>Risparmio vs alternativa (${TIER_NAMES[nextAlternative.tierIdx]})</div><div><strong>€ ${money(nextAlternative.totalAnnual - opt.totalAnnual)}</strong></div></div>`;
     }
   }else{
@@ -2511,7 +2563,7 @@ function buildFlatCardHTML(data, tierIdxToShow){
       <div class="kv"><div>Consumo annuale inserito</div><div><strong>${data.consumoAnnuo.toLocaleString("it-IT")} kWh</strong></div></div>
       <div class="kv"><div>Annuale fascia (base)</div><div>€ ${money(opt.baseAnnual)}</div></div>
       ${opt.extraKwh>0 ? `<div class="kv"><div>Extra oltre soglia (${opt.extraKwh.toLocaleString("it-IT")} kWh × €${extraRateTxt})</div><div>€ ${money(opt.extraAnnual)}</div></div>` : ""}
-      ${opt.marginKwh>0 ? `<div class="kv"><div>Rimborso sotto soglia (${opt.marginKwh.toLocaleString("it-IT")} kWh × €${refundRateTxt})</div><div>- € ${money(opt.potentialRefund)}</div></div>` : ""}
+      ${opt.marginKwh>0 ? `<div class="kv"><div>Rimborso sotto soglia (${opt.marginKwh.toLocaleString("it-IT")} kWh × €${refundRateTxt}${opt.lowUse?" incl. bonus 0,02 per consumi &lt; 70%":""})</div><div>- € ${money(opt.potentialRefund)}</div></div>` : ""}
       <div class="kv"><div>Totale annuale (canone + extra - rimborso)</div><div><strong>€ ${money(opt.totalAnnual)}</strong></div></div>
       ${comparisonBlock}
       ${data.hasSpesaAnnua ? `
@@ -2881,6 +2933,16 @@ function impApplica(b, nomeFile){
     else if(L.potenzaKw>6.05) avvisi.push(`La potenza impegnata è ${String(L.potenzaKw).replace(".",",")} kW: oltre 6 kW le FLAT non sono attivabili, restano Fix e Flex.`);
     if(L.consumoAnnuo>5000) avvisi.push(`Consumo annuo luce ${numG(L.consumoAnnuo)} kWh: sopra i 5.000 kWh Fastweb può non attivare la FLAT.`);
   }
+  // Partita IVA: limiti tecnici B2B dai dati della bolletta
+  if(biz && L){
+    const kw=L.potenzaKw||0, an=L.consumoAnnuo||0, letto=[kw?`${String(kw).replace(".",",")} kW`:"", an?`${numG(an)} kWh/anno`:""].filter(Boolean).join(" e ");
+    if(/media\s*tensione|\bMTA?\d?\b/i.test(b.usoFornitura||"")) avvisi.push("La fornitura risulta in Media Tensione: non è attivabile, la pratica va in KO.");
+    else if(kw>BIZ_LUCE_MAX.kw || an>BIZ_LUCE_MAX.kwh) avvisi.push(`Fornitura da ${letto}: supera il limite B2B (${bizLimTxt(BIZ_LUCE_MAX)}), non è attivabile.`);
+    else if(kw>BIZ_LUCE_MAX_STD.kw || an>BIZ_LUCE_MAX_STD.kwh) avvisi.push(`Fornitura da ${letto}: attivabile solo in Switch, non con voltura o subentro.`);
+    if(!kw || !an) avvisi.push(`Non ho trovato ${!kw&&!an?"potenza e consumo annuo":(!kw?"la potenza":"il consumo annuo")}: controlla a mano i limiti B2B (${bizLimTxt(BIZ_LUCE_MAX)}).`);
+    if(isDec18Active()) avvisi.push("Per lo Switch B2B va caricata l'ultima bolletta, emessa negli ultimi 3 mesi: controlla la data di questa.");
+  }
+  if(biz && G && G.consumoAnnuo>200000) avvisi.push(`Consumo annuo gas ${numG(G.consumoAnnuo)} Smc: oltre 200.000 Smc/anno il gas Business non è attivabile.`);
   if(!biz && G && isGasFlatAvailable()){
     if(L && G && L.totaleBolletta!=null && G.totaleBolletta==null) avvisi.push("La bolletta ha un totale unico luce e gas: per la Gas FLAT inserisci a mano il totale della sola parte gas.");
     else if(G.totaleBolletta==null || G.consumoAnnuo==null) avvisi.push("Gas FLAT: mancano il totale bolletta o il consumo annuo gas: inseriscili a mano per vedere le Gas FLAT.");
@@ -2913,6 +2975,8 @@ fbEl("bollettaForm").addEventListener("change", e=>{
   if(e.target.name === "fbModo" && e.target.value === "upsell") fbEl("clienteFastweb").checked = true;
   fbAggiorna();
 });
+// condizioni tecniche B2B luce nel form (Partita IVA)
+fbEl("fbLimitiBiz").innerHTML = `<div class="fb-limiti"><b>⚙️ Controlla prima potenza e consumi</b>Solo Bassa Tensione. In <strong>Switch</strong> ${bizLimTxt(BIZ_LUCE_MAX)}; con <strong>voltura o subentro</strong> ${bizLimTxt(BIZ_LUCE_MAX_STD)}.${isDec18Active() ? " Per lo Switch serve l'<strong>ultima bolletta</strong>, emessa negli ultimi 3 mesi." : ""}</div>`;
 fbAggiorna();
 impInit();
 
@@ -3023,7 +3087,7 @@ function analyzeBolletta(skipWarning){
   if(needsFlat && !isUpsellOnly){
     const optionsAll = [0,1,2,3,4]
       .map(t=>computeAnnualForTier(consumoAnnuo, potenzaSel, t, isClient))
-      .sort((a,b)=>a.totalAnnual - b.totalAnnual);
+      .sort((a,b)=>a.rankAnnual - b.rankAnnual);
 
     const bestTierIdx = optionsAll[0].tierIdx;
 
@@ -3137,6 +3201,7 @@ function analyzeBolletta(skipWarning){
         <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyBizFIX)}</div></div>
         <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('businessFix')}</strong></div></div>
         <div class="kv"><div>Validità offerta</div><div><strong>${getBizFixValidita()}</strong></div></div>
+        <div class="kv"><div>Condizioni tecniche</div><div>${bizLuceLimiti(true)}. Solo Switch</div></div>
         ${diffBizFIX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFIX)}${pctHtml(diffBizFIX,spesaEnergia)}</div>`
                         : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFIX))}${pctHtml(diffBizFIX,spesaEnergia)}</div>`}
         <div class="offerActions">
@@ -3161,6 +3226,7 @@ function analyzeBolletta(skipWarning){
         <div class="kv"><div>di cui quota energia</div><div>€ ${money(energyBizFLEX)}</div></div>
         <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry('businessFlex')}</strong></div></div>
         <div class="kv"><div>Validità offerta</div><div><strong>${getBizFlexValidita()}</strong></div></div>
+        <div class="kv"><div>Condizioni tecniche</div><div>${bizLuceLimiti(false)}</div></div>
         ${diffBizFLEX>=0 ? `<div class='savings ok'>L’offerta prevede un risparmio di € ${money(diffBizFLEX)}${pctHtml(diffBizFLEX,spesaEnergia)}</div>`
                          : `<div class='savings ko'>L’offerta in questo caso è superiore di € ${money(Math.abs(diffBizFLEX))}${pctHtml(diffBizFLEX,spesaEnergia)}</div>`}
         <div class="offerActions">
@@ -3600,7 +3666,8 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
           ["Dispacciamento", "€ 0,011/kWh"],
           ...canoneRows("Canone mensile", canone, listino, conv),
           ["Sottoscrivibile entro il", getExpiry(expKey)],
-          ["Condizioni valide per", durata]
+          ["Condizioni valide per", durata],
+          ...(isBiz ? [["Condizioni tecniche", bizLuceLimiti(fix)], ...(fix ? [["Attivazione", "solo con cambio fornitore (Switch)"]] : [])] : [])
         ]},
         dets:[{ title:`Luce · ${periodoTxt}`, rows:[
           {k:"Spesa attuale per la materia energia", v:E(spesaEnergia), bold:true},
@@ -3638,6 +3705,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
           ...canoneRows("Canone mensile", o.monthly, listino, conv, d.isClient),
           ["Consumi inclusi", soglia],
           ["Extra soglia / restituzione", `€ ${rateTxt(o.extraRate)}/kWh`],
+          ...(FLAT_LOW_USE_BONUS>0 ? [["Bonus consumi bassi", `+ € 0,02/kWh se consumi < 70%`]] : []),
           ["Potenza contatore", d.potenzaValueText],
           ["Sottoscrivibile entro il", getExpiry("flat")],
           ["Condizioni valide per", getActiveFlatValidita()]
@@ -3665,6 +3733,7 @@ ${(lk==="flat" || gk==="flat") ? flatClosingNote : closingNote}`;
         ["Sottoscrivibile entro il", getExpiry(c.expiryKey)],
         ["Condizioni valide per", c.validita]
       ];
+      if(isBiz) rows.push(["Condizioni tecniche", BIZ_GAS_LIMITI]);
       if(k==="bizFix") rows.push(["Attivazione", "solo con cambio fornitore (Switch)"]);
       return {
         name:c.offerName, tipo:"gas", saving:c.diffGas, annual:null, base:c.spesaGas,
@@ -4068,6 +4137,7 @@ function renderGasCard(g, ctx){
       <div class="kv"><div>di cui quota energia</div><div>€ ${money(g.energyGas)}</div></div>
       <div class="kv"><div>Scadenza offerta</div><div><strong>${getExpiry(g.expiryKey)}</strong></div></div>
       <div class="kv"><div>Validità offerta</div><div><strong>${g.validita}</strong></div></div>
+      ${g.isBiz ? `<div class="kv"><div>Condizioni tecniche</div><div>${BIZ_GAS_LIMITI}</div></div>` : ``}
       ${g.gasKind==="bizFix" ? `<div class="hint" style="margin-top:6px">Prezzo fisso gas <strong>€ ${eur2(GAS_BIZ_FIX_PRICE)}/Smc</strong> • vendibile solo con Switch</div>` : ``}
       ${gasState.mode==="upsell"
         ? `<div class="hint" style="margin-top:6px">Modalità <strong>UPSELL</strong>: cliente già Fastweb Luce. Only Gas non gestibile.</div>`
